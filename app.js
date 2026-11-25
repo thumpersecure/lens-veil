@@ -50,6 +50,15 @@ function mulberry32(a) {
   };
 }
 const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
+const kind = () => document.querySelector('input[name="kind"]:checked').value;   // text | photo | veiled
+
+// sRGB <-> linear light. Brightness masking has to add and subtract real light, and
+// stored pixel values are not proportional to it.
+const LIN = new Float32Array(256);
+for (let i = 0; i < 256; i++) { const v = i / 255; LIN[i] = v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+const SRGB = new Uint8ClampedArray(4097);
+for (let i = 0; i <= 4096; i++) { const v = i / 4096; SRGB[i] = Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)); }
+const W0 = 0.2126, W1 = 0.7152, W2 = 0.0722;   // how much each channel contributes to brightness
 const num = id => Number($(id).value);
 function setStatus(msg) { $('status').textContent = msg || ''; }
 function remember(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* optional */ } }
@@ -58,24 +67,28 @@ function recall(key) { try { return localStorage.getItem(key); } catch (e) { ret
 /* ---------- clutter colours ---------- */
 // The colour of one clutter glyph or dot, as [leak, a, b], each 0-255. `rand()` returns 0..1.
 //   leak = how much goes into the channel(s) the filter PASSES. Anything above 0 stays
-//          visible through the lens, so keep it 0 for clutter that vanishes completely.
-//   a, b = the two channels the filter BLOCKS (green and blue for a red filter). This is
-//          where all the visible variety lives.
-// TODO(human): replace this fixed six-colour palette with your own picker.
+//          faintly visible through the lens.
+//   a, b = the two channels the filter BLOCKS (green and blue for a red filter).
+// Two families measured from the reference images: soft greens, about two glyphs in
+// three, and blues. The measured red is kept at 40% so the pastel look survives but the
+// ghosting through the lens stays faint.
 function clutterColor(rand) {
-  const palette = [
-    [0, 92, 255], [0, 150, 255], [0, 226, 236],
-    [0, 236, 118], [0, 176, 162], [0, 44, 156],
-  ];
-  return palette[(rand() * palette.length) | 0];
+  const greens = [[175, 241, 206], [171, 239, 180], [142, 213, 204], [148, 231, 209]];
+  const blues = [[44, 79, 142], [21, 46, 120], [40, 110, 230]];
+  const family = rand() < 0.66 ? greens : blues;
+  const c = family[(rand() * family.length) | 0];
+  const shade = 0.82 + rand() * 0.18;
+  return [c[0] * 0.4 * shade, c[1] * shade, c[2] * shade];
 }
 
-// A decoy is clutter that deliberately leaks, so the image's own colour stops meaning "secret".
+// A decoy is clutter that deliberately leaks. Bare, most decoys are the same hue as the
+// image itself, so "the red bits" stop being the secret. Through the filter they are
+// only dimmer than the image, never as bright, so the image still reads on top.
 function decoyColor(rand) {
-  const leak = 70 + ((rand() * 75) | 0);
+  const leak = 95 + ((rand() * 85) | 0);
   const pick = rand();
-  if (pick < 0.4) return [leak, 0, 30];
-  if (pick < 0.7) return [leak, 200, 60];
+  if (pick < 0.6) return [leak, 0, 0];
+  if (pick < 0.8) return [leak, 200, 60];
   return [leak, 40, 220];
 }
 
@@ -198,20 +211,58 @@ function renderClutter() {
 
 /* ---------- 3. compose: passed channels = your image, blocked channels = clutter ---------- */
 function compose() {
-  const { w, h, ink } = S, n = w * h;
-  const c = S.clutter.data;
-  const k = num('strength') / 100;
+  const { w, h } = S, n = w * h;
   const [P0, P1, P2] = TINTS[S.tint].pass;
-  const day = S.mode === 'day';
   const a = outCtx.createImageData(w, h), b = filtCtx.createImageData(w, h);
   const o = a.data, f = b.data;
+
+  if (kind() === 'veiled') {
+    // Viewing only: show the image untouched and let the lens keep the passed channels.
+    const d = srcCtx.getImageData(0, 0, w, h).data;
+    for (let p = 0; p < d.length; p += 4) {
+      o[p] = d[p]; o[p + 1] = d[p + 1]; o[p + 2] = d[p + 2]; o[p + 3] = 255;
+      f[p] = P0 ? d[p] : 0; f[p + 1] = P1 ? d[p + 1] : 0; f[p + 2] = P2 ? d[p + 2] : 0; f[p + 3] = 255;
+    }
+    outCtx.putImageData(a, 0, 0);
+    filtCtx.putImageData(b, 0, 0);
+    return;
+  }
+
+  const ink = S.ink, c = S.clutter.data;
+  const k = num('strength') / 100;
+  const day = S.mode === 'day';
+  const mask = $('mask').checked;
   for (let i = 0, p = 0; i < n; i++, p += 4) {
-    const sig = ink[i] * k;
-    let r = c[p], g = c[p + 1], bl = c[p + 2];
-    if (P0 && sig > r) r = sig;
+    const sig = (ink[i] * k) | 0;
+    let r0 = c[p], g0 = c[p + 1], b0 = c[p + 2];          // clutter alone
+    let r = r0, g = g0, bl = b0;
+    if (P0 && sig > r) r = sig;                           // the image goes in the passed channels
     if (P1 && sig > g) g = sig;
     if (P2 && sig > bl) bl = sig;
-    if (day) { r = 255 - r; g = 255 - g; bl = 255 - bl; }   // Day is the exact inverse of Night
+    if (day) {                                            // Day is the exact inverse of Night
+      r = 255 - r; g = 255 - g; bl = 255 - bl;
+      r0 = 255 - r0; g0 = 255 - g0; b0 = 255 - b0;
+    }
+    if (mask && (r !== r0 || g !== g0 || bl !== b0)) {
+      // Brightness masking: the image changed this pixel's brightness by dL. Take the
+      // same amount back out of the blocked channels, so only the colour differs.
+      const dL = W0 * (LIN[r] - LIN[r0]) + W1 * (LIN[g] - LIN[g0]) + W2 * (LIN[bl] - LIN[b0]);
+      let have = 0, room = 0;                             // blocked light present / still addable
+      if (!P0) { have += W0 * LIN[r]; room += W0 * (1 - LIN[r]); }
+      if (!P1) { have += W1 * LIN[g]; room += W1 * (1 - LIN[g]); }
+      if (!P2) { have += W2 * LIN[bl]; room += W2 * (1 - LIN[bl]); }
+      if (dL > 0) {
+        const keep = have > dL ? (have - dL) / have : 0;
+        if (!P0) r = SRGB[(LIN[r] * keep * 4096) | 0];
+        if (!P1) g = SRGB[(LIN[g] * keep * 4096) | 0];
+        if (!P2) bl = SRGB[(LIN[bl] * keep * 4096) | 0];
+      } else if (dL < 0 && room > 0) {
+        const t = Math.min(1, -dL / room);
+        if (!P0) r = SRGB[((LIN[r] + (1 - LIN[r]) * t) * 4096) | 0];
+        if (!P1) g = SRGB[((LIN[g] + (1 - LIN[g]) * t) * 4096) | 0];
+        if (!P2) bl = SRGB[((LIN[bl] + (1 - LIN[bl]) * t) * 4096) | 0];
+      }
+    }
     o[p] = r; o[p + 1] = g; o[p + 2] = bl; o[p + 3] = 255;
     // What the filter lets through: the passed channels alone.
     f[p] = P0 ? r : 0; f[p + 1] = P1 ? g : 0; f[p + 2] = P2 ? bl : 0; f[p + 3] = 255;
@@ -226,32 +277,43 @@ function schedule() {
 }
 function render() {
   if (!S.ready) return;
-  if (S.dirtyInk) computeInk();
-  if (S.dirtyClutter) renderClutter();
-  S.dirtyInk = S.dirtyClutter = false;
+  const veiled = kind() === 'veiled';
+  if (!veiled) {
+    if (S.dirtyInk) computeInk();
+    if (S.dirtyClutter) renderClutter();
+    S.dirtyInk = S.dirtyClutter = false;
+  }
   compose();
-  $('info').textContent = `${S.w} × ${S.h} px · ${TINTS[S.tint].name.toLowerCase()} filter · pattern #${S.seed}`;
+  const tintName = TINTS[S.tint].name.toLowerCase();
+  $('info').textContent = veiled
+    ? `${S.w} × ${S.h} px · viewing through ${tintName}`
+    : `${S.w} × ${S.h} px · ${tintName} filter · pattern #${S.seed}`;
   // Encode the PNG once things settle, so Save and Share can run straight from the tap.
   S.blob = null;
   clearTimeout(S.blobTimer);
-  S.blobTimer = setTimeout(encode, 500);
+  if (!veiled) S.blobTimer = setTimeout(encode, 500);
 }
 function encode() {
   return new Promise(res => out.toBlob(b => { S.blob = b; res(b); }, 'image/png'));
 }
 
 /* ---------- source handling ---------- */
+// Build the ink map and match the clutter glyph size to the text in it.
+function autoGlyph() {
+  computeInk();
+  const th = kind() === 'text' ? estimateTextHeight() : 0;
+  $('glyph').value = Math.round(clamp(th ? th * 0.95 : S.w * 0.022, 8, 160));
+  S.dirtyInk = false; S.dirtyClutter = true; S.sized = true;
+}
 function setSource(drawable, sw, sh, label) {
   const scale = Math.min(1, MAX_EDGE / Math.max(sw, sh));
   const w = Math.max(1, Math.round(sw * scale)), h = Math.max(1, Math.round(sh * scale));
   S.w = w; S.h = h;
   for (const cv of [srcCanvas, clutterCanvas, out, filtered]) { cv.width = w; cv.height = h; }
   srcCtx.drawImage(drawable, 0, 0, w, h);
-  S.ink = null; S.ready = true;
-  computeInk();
-  const th = $('kind-text').checked ? estimateTextHeight() : 0;
-  $('glyph').value = Math.round(clamp(th ? th * 0.95 : w * 0.022, 8, 160));
-  S.dirtyInk = false; S.dirtyClutter = true;
+  S.ink = null; S.ready = true; S.sized = false;
+  S.dirtyInk = S.dirtyClutter = true;
+  if (kind() !== 'veiled') autoGlyph();
   stage.style.width = `min(100%, calc(82vh * ${(w / h).toFixed(4)}))`;
   stage.style.aspectRatio = `${w} / ${h}`;
   if (label) {
@@ -308,6 +370,50 @@ function drawSample() {
   });
   return c;
 }
+
+// Turn typed text into a source image: white monospace on dark, wrapped at 30 characters.
+function wrapText(text, max) {
+  const out = [];
+  for (const raw of text.replace(/\r/g, '').split('\n')) {
+    let line = '';
+    for (let word of raw.split(/\s+/)) {
+      while (word.length > max) {
+        if (line) { out.push(line); line = ''; }
+        out.push(word.slice(0, max));
+        word = word.slice(max);
+      }
+      if (!line) line = word;
+      else if ((line + ' ' + word).length <= max) line += ' ' + word;
+      else { out.push(line); line = word; }
+    }
+    out.push(line);
+  }
+  while (out.length && !out[out.length - 1]) out.pop();
+  return out.slice(0, 60);
+}
+function drawNote(text) {
+  const lines = wrapText(text, 30);
+  const size = 52, lineHeight = 78, pad = 70;
+  const c = document.createElement('canvas');
+  c.width = 1100; c.height = pad * 2 + Math.max(1, lines.length) * lineHeight - (lineHeight - size);
+  const x = c.getContext('2d');
+  x.fillStyle = '#10131c'; x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = '#f2f4f8'; x.font = `700 ${size}px ${FONT_STACK}`; x.textBaseline = 'top';
+  lines.forEach((line, i) => x.fillText(line, pad, pad + i * lineHeight));
+  return c;
+}
+let noteTimer = 0;
+$('note').addEventListener('input', () => {
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => {
+    const text = $('note').value;
+    if (!text.trim()) return;
+    $('kind-text').checked = true;
+    syncKind();
+    const c = drawNote(text);
+    setSource(c, c.width, c.height, 'Typed note');
+  }, 250);
+});
 
 /* ---------- lens ---------- */
 function layoutLens() {
@@ -430,7 +536,17 @@ function bind(id, what) {
   });
 }
 bind('cutoff', 'ink'); bind('invert', 'ink');
-bind('kind-text', 'ink'); bind('kind-photo', 'ink');
+for (const id of ['kind-text', 'kind-photo', 'kind-veiled']) {
+  $(id).addEventListener('change', () => {
+    syncKind();
+    if (kind() !== 'veiled') {
+      if (S.ready && !S.sized) autoGlyph(); else S.dirtyInk = true;
+    }
+    syncOutputs();
+    schedule();
+  });
+}
+bind('mask', 'signal');
 bind('density', 'clutter'); bind('glyph', 'clutter'); bind('decoy', 'clutter');
 bind('strength', 'signal');
 
@@ -478,7 +594,15 @@ const canShareFiles = (() => {
     return !!navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'])], 'x.png', { type: 'image/png' })] });
   } catch (e) { return false; }
 })();
-$('share').hidden = !canShareFiles;
+// Viewing a veiled image makes nothing new, so the generator controls step aside.
+function syncKind() {
+  const veiled = kind() === 'veiled';
+  $('save').hidden = veiled;
+  $('reseed').hidden = veiled;
+  $('share').hidden = veiled || !canShareFiles;
+  $('tune').hidden = veiled;
+  $('kind-note').hidden = !veiled;
+}
 $('share').addEventListener('click', async () => {
   if (!S.ready) return;
   const hadBlob = !!S.blob;
@@ -496,6 +620,7 @@ $('share').addEventListener('click', async () => {
 
 /* ---------- boot ---------- */
 buildTints();
+syncKind();
 S.mode = document.documentElement.dataset.mode === 'day' ? 'day' : 'night';
 $('mode-night').setAttribute('aria-pressed', String(S.mode === 'night'));
 $('mode-day').setAttribute('aria-pressed', String(S.mode === 'day'));

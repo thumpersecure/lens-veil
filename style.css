@@ -93,7 +93,7 @@ legend { padding: 0 6px; }
 .tune-grid { padding: 14px; display: grid; gap: 14px; }
 
 .row { display: grid; gap: 5px; }
-.row label {
+.row label:not(.check) {
   display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
   font-size: 13.5px;
 }
@@ -141,6 +141,15 @@ button:focus-visible, summary:focus-visible, .lens:focus-visible,
   cursor: pointer;
 }
 .pick input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+textarea {
+  width: 100%; min-width: 0; resize: vertical;
+  font: 400 13px/1.45 var(--mono);
+  color: var(--fg); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px;
+  padding: 9px 10px;
+}
+textarea::placeholder { color: var(--muted); }
+textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .fname { font: 400 12px/1.4 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 .fname b { font-weight: 600; color: var(--fg); }
 
