@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en" data-mode="night">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; base-uri 'none'; form-action 'none'">
+<title>Lens Veil · Hide an image behind a colour filter</title>
+<meta name="description" content="Privacy screen generator. Upload an image and get back a version buried in clutter that only reads through a coloured filter: red glasses, a gel, or a tinted screen. Runs entirely in your browser.">
+<meta name="theme-color" content="#0b0e18">
+<meta property="og:title" content="Lens Veil">
+<meta property="og:description" content="Hide an image behind a colour filter. It only reads through red glasses, a gel, or a tinted screen.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://thumpersecure.github.io/lens-veil/">
+<meta property="og:image" content="https://thumpersecure.github.io/lens-veil/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="boot.js"></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="head-text">
+      <h1><span class="tint-ink">Lens</span> Veil</h1>
+      <p class="lede">Upload an image. It comes back buried under clutter that only a coloured filter clears: tinted glasses, a gel, or the lens below.</p>
+    </div>
+    <div class="seg" role="group" aria-label="Mode">
+      <button type="button" id="mode-night" aria-pressed="true">Night</button>
+      <button type="button" id="mode-day" aria-pressed="false">Day</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <div class="rail">
+      <fieldset>
+        <legend>1 · Your image</legend>
+        <label class="pick">Choose image
+          <input type="file" id="file" accept="image/*">
+        </label>
+        <div class="fname" id="fname"><b>Sample note</b> is loaded. Choose, drop or paste an image to replace it.</div>
+        <div class="seg" role="radiogroup" aria-label="Image type">
+          <label><input type="radio" name="kind" id="kind-text" value="text" checked><span>Text / screenshot</span></label>
+          <label><input type="radio" name="kind" id="kind-photo" value="photo"><span>Photo</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>2 · Filter colour</legend>
+        <div class="tints" role="radiogroup" aria-label="Filter colour" id="tints"></div>
+        <p class="hint" id="tint-note"></p>
+      </fieldset>
+    </div>
+
+    <div class="stagecol">
+      <div class="bar">
+        <div class="seg" role="group" aria-label="Preview">
+          <button type="button" id="view-bare" aria-pressed="false">Bare</button>
+          <button type="button" id="view-lens" aria-pressed="true">Lens</button>
+          <button type="button" id="view-full" aria-pressed="false">Filtered</button>
+        </div>
+        <div class="right">
+          <button type="button" class="btn" id="reseed">New pattern</button>
+          <button type="button" class="btn" id="share" hidden>Share</button>
+          <button type="button" class="btn primary" id="save">3 · Save PNG</button>
+        </div>
+      </div>
+      <div class="stagebox" id="stagebox">
+        <div class="stage" id="stage">
+          <canvas id="out" aria-label="Privacy-screened image"></canvas>
+          <canvas id="filtered" aria-hidden="true"></canvas>
+          <div class="lens" id="lens" tabindex="0" aria-label="Filter lens. Drag it, or use the arrow keys, to move it."></div>
+        </div>
+      </div>
+      <div class="meta"><span id="info"></span><span id="status" role="status" aria-live="polite"></span></div>
+    </div>
+
+    <details class="tune">
+      <summary>Fine-tune</summary>
+      <div class="tune-grid">
+        <div class="row">
+          <label for="strength">Signal strength <output id="strength-v"></output></label>
+          <input type="range" id="strength" min="25" max="100" step="1" value="88">
+          <p class="hint">Lower hides better. Raise it for dim screens or weak glasses.</p>
+        </div>
+        <div class="row">
+          <label for="density">Clutter density <output id="density-v"></output></label>
+          <input type="range" id="density" min="5" max="45" step="1" value="27">
+        </div>
+        <div class="row">
+          <label for="glyph">Glyph size <output id="glyph-v"></output></label>
+          <input type="range" id="glyph" min="8" max="160" step="1" value="28">
+          <p class="hint">Matched to your text height when an image loads.</p>
+        </div>
+        <div class="row">
+          <label for="decoy">Decoys <output id="decoy-v"></output></label>
+          <input type="range" id="decoy" min="0" max="45" step="1" value="20">
+          <p class="hint">Clutter that leaks a little through the filter. Harder to read bare, slightly ghosted through the lens.</p>
+        </div>
+        <div class="row">
+          <label for="cutoff">Ink cutoff <output id="cutoff-v"></output></label>
+          <input type="range" id="cutoff" min="5" max="90" step="1" value="30">
+          <p class="hint">Lower keeps faint text. Higher drops background texture.</p>
+        </div>
+        <label class="check"><input type="checkbox" id="invert"> Invert (swap ink and background)</label>
+      </div>
+    </details>
+
+    <ul class="notes">
+      <li><b>Nothing is uploaded.</b> The image is processed inside this browser tab, and the page is blocked from making network requests.</li>
+      <li><b>Send the PNG as a file.</b> Apps that recompress pictures to JPEG smear the colours and weaken the effect.</li>
+      <li><b>Night</b> glows on a dark screen. <b>Day</b> is the white version, for bright rooms and printing.</li>
+      <li><b>This stops a glance over your shoulder.</b> It does not stop someone with a matching filter or an image editor.</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>
