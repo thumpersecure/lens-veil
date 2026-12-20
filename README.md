@@ -10,6 +10,8 @@ Privacy screen generator. Upload an image and get back a version buried under cl
 2. Pick the colour of the filter the reader will look through. Red is the default and hides best.
 3. Save the PNG. Drag the on-page lens to check it first.
 
+**Portrait** treats the image as a photo on the blue filter, with an oval or circle lens.
+
 No glasses? Pick **Veiled**, open a saved PNG, and read it through the on-screen filter.
 
 **Night** is a dark image that glows on a screen. **Day** is the white version for bright rooms and printing.
