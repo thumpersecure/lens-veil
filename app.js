@@ -37,6 +37,7 @@ const S = {
   dirtyInk: true, dirtyClutter: true,
   view: 'lens',
   lens: { x: 0.5, y: 0.36 },     // lens centre, as a fraction of the stage
+  shape: 'oval',                 // Portrait only: oval or circle lens
   blob: null, blobTimer: 0,      // cached PNG of the current output
 };
 
@@ -50,7 +51,7 @@ function mulberry32(a) {
   };
 }
 const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
-const kind = () => document.querySelector('input[name="kind"]:checked').value;   // text | photo | veiled
+const kind = () => document.querySelector('input[name="kind"]:checked').value;   // text | photo | portrait | veiled
 
 // sRGB <-> linear light. Brightness masking has to add and subtract real light, and
 // stored pixel values are not proportional to it.
@@ -109,8 +110,8 @@ function computeInk() {
   const cut = num('cutoff') / 100;
   const invert = $('invert').checked;
 
-  if ($('kind-photo').checked) {
-    // Photo: brightness becomes signal strength, tones kept. Day mode inverts the whole
+  if (kind() === 'photo' || kind() === 'portrait') {
+    // Photo and Portrait: brightness becomes signal strength, tones kept. Day mode inverts the whole
     // output, so flip here too and the filtered view stays a positive.
     const flip = invert !== (S.mode === 'day');
     const c = Math.max(0, cut - 0.25);
@@ -422,6 +423,11 @@ function layoutLens() {
   let rx = ratio < 0.8 ? 0.38 : 0.28;              // lens half-width, fraction of stage width
   let ry = rx * ratio / 1.45;                      // half-height, fraction of stage height
   if (ry > 0.42) { ry = 0.42; rx = ry * 1.45 / ratio; }
+  if (kind() === 'portrait' && S.shape === 'circle') {
+    // Same edge, round glass: radius a quarter larger than the oval's short half-axis.
+    const r = Math.min(ry * S.h * 1.25, Math.min(S.w, S.h) * 0.45);
+    rx = r / S.w; ry = r / S.h;
+  }
   const cx = clamp(S.lens.x, 0, 1), cy = clamp(S.lens.y, 0, 1);
   lens.style.left = `${(cx - rx) * 100}%`;
   lens.style.top = `${(cy - ry) * 100}%`;
@@ -536,8 +542,9 @@ function bind(id, what) {
   });
 }
 bind('cutoff', 'ink'); bind('invert', 'ink');
-for (const id of ['kind-text', 'kind-photo', 'kind-veiled']) {
+for (const id of ['kind-text', 'kind-photo', 'kind-portrait', 'kind-veiled']) {
   $(id).addEventListener('change', () => {
+    if (id === 'kind-portrait') setTint('blue');
     syncKind();
     if (kind() !== 'veiled') {
       if (S.ready && !S.sized) autoGlyph(); else S.dirtyInk = true;
@@ -602,7 +609,18 @@ function syncKind() {
   $('share').hidden = veiled || !canShareFiles;
   $('tune').hidden = veiled;
   $('kind-note').hidden = !veiled;
+  $('shape').hidden = kind() !== 'portrait';
+  if (S.ready) layoutLens();
 }
+function setShape(shape) {
+  S.shape = shape === 'circle' ? 'circle' : 'oval';
+  $('shape-oval').setAttribute('aria-pressed', String(S.shape === 'oval'));
+  $('shape-circle').setAttribute('aria-pressed', String(S.shape === 'circle'));
+  remember('lv-shape', S.shape);
+  layoutLens();
+}
+$('shape-oval').addEventListener('click', () => setShape('oval'));
+$('shape-circle').addEventListener('click', () => setShape('circle'));
 $('share').addEventListener('click', async () => {
   if (!S.ready) return;
   const hadBlob = !!S.blob;
@@ -625,6 +643,7 @@ S.mode = document.documentElement.dataset.mode === 'day' ? 'day' : 'night';
 $('mode-night').setAttribute('aria-pressed', String(S.mode === 'night'));
 $('mode-day').setAttribute('aria-pressed', String(S.mode === 'day'));
 setTint(recall('lv-tint') || 'red');
+setShape(recall('lv-shape'));
 syncOutputs();
 const sample = drawSample();
 setSource(sample, sample.width, sample.height, '');

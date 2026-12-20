@@ -17,9 +17,9 @@
 <meta property="og:image:alt" content="A field of blue letter clutter. Through blue-light glasses it reads: Lens Veil, hide an image behind a colour filter.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 <script src="boot.js"></script>
-<script src="app.js?v=2" defer></script>
+<script src="app.js?v=3" defer></script>
 </head>
 <body>
 <div class="wrap">
@@ -43,10 +43,15 @@
         </label>
         <textarea id="note" rows="2" placeholder="…or type what you want to hide" aria-label="Type what you want to hide" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
         <div class="fname" id="fname"><b>Sample note</b> is loaded. Choose, drop, paste or type to replace it.</div>
-        <div class="seg" role="radiogroup" aria-label="Image type">
+        <div class="seg kinds" role="radiogroup" aria-label="Image type">
           <label><input type="radio" name="kind" id="kind-text" value="text" checked><span>Text / screenshot</span></label>
           <label><input type="radio" name="kind" id="kind-photo" value="photo"><span>Photo</span></label>
+          <label><input type="radio" name="kind" id="kind-portrait" value="portrait"><span>Portrait</span></label>
           <label><input type="radio" name="kind" id="kind-veiled" value="veiled"><span>Veiled</span></label>
+        </div>
+        <div class="seg" role="group" aria-label="Lens shape" id="shape" hidden>
+          <button type="button" id="shape-oval" aria-pressed="true">Oval</button>
+          <button type="button" id="shape-circle" aria-pressed="false">Circle</button>
         </div>
         <p class="hint" id="kind-note" hidden>Viewing only. Pick the filter colour the image was made for, then drag the lens or tap Filtered.</p>
       </fieldset>

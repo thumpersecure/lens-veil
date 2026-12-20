@@ -117,6 +117,12 @@ input[type="range"] { width: 100%; margin: 0; accent-color: var(--accent); }
 .seg button[aria-pressed="true"], .seg label input:checked + span { color: var(--fg); background: var(--line); }
 .seg label { position: relative; }
 .seg label input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+/* Image type: four choices, two per row so it fits a phone. */
+.seg.kinds { display: grid; grid-template-columns: 1fr 1fr; justify-self: stretch; }
+.seg.kinds > * + * { border-left: 0; }
+.seg.kinds > :nth-child(even) { border-left: 1px solid var(--line); }
+.seg.kinds > :nth-child(n + 3) { border-top: 1px solid var(--line); }
+.seg.kinds label span { text-align: center; }
 
 button:focus-visible, summary:focus-visible, .lens:focus-visible,
 .pick:focus-within, .seg label input:focus-visible + span, .tint input:focus-visible + span {
